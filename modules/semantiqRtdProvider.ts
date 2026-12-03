@@ -1,7 +1,4 @@
-import { ACTIVITY_REPORT_ANALYTICS } from '../src/activities/activities.js';
-import { activityParams } from '../src/activities/activityParams.js';
 import { MODULE_TYPE_RTD } from '../src/activities/modules.js';
-import { isActivityAllowed } from '../src/activities/rules.js';
 import { ajax, fetch } from '../src/ajax.js';
 import type { XHR } from '../src/ajax.js';
 import { submodule } from '../src/hook.js';
@@ -156,18 +153,10 @@ const getPageUrl = (): string => {
   return origin + pathname;
 };
 
-let currentPage: string | null = null;
-let currentPageVisit = 0;
-let isCurrentPageTracked = false;
-let isAnyPageTracked = false;
-let isAnyPageSent = false;
+let lastImpressionPage: string | null = null;
 
 export function reset() {
-  currentPage = null;
-  currentPageVisit = 0;
-  isCurrentPageTracked = false;
-  isAnyPageTracked = false;
-  isAnyPageSent = false;
+  lastImpressionPage = null;
 }
 
 function toCompanyIds(companyIdOrIds: number | number[] | undefined): number[] {
@@ -334,11 +323,6 @@ const getOrtbSiteCategories = (keywords: SemantiqKeywords, site: OrtbSite = {}):
 };
 
 /**
- * Checks whether the publisher's consent and activity rules allow the page impression.
- */
-const isReportingAllowed = (): boolean => isActivityAllowed(ACTIVITY_REPORT_ANALYTICS, activityParams(MODULE_TYPE_RTD, SUBMODULE_NAME));
-
-/**
  * Dispatches a page impression event to the SemantIQ service.
  */
 const dispatchPageImpressionEvent = (companyId: number, pageUrl: string) => {
@@ -372,40 +356,15 @@ const init = (): boolean => true;
 const trackPageImpression = (params: SemantiqRtdParams) => {
   const page = getPageUrl();
 
-  if (page !== currentPage) {
-    currentPage = page;
-    currentPageVisit += 1;
-    isCurrentPageTracked = false;
-  }
-
-  if (isCurrentPageTracked || (isAnyPageTracked && !params.trackSpaPages)) {
+  if (page === lastImpressionPage || (lastImpressionPage !== null && !params.trackSpaPages)) {
     return;
   }
 
-  if (!isReportingAllowed()) {
-    return;
-  }
-
-  isCurrentPageTracked = true;
-  isAnyPageTracked = true;
+  lastImpressionPage = page;
 
   const [mainCompanyId] = getTenantIds(params);
-  const pageVisit = currentPageVisit;
 
-  runBackgroundTask(() => {
-    // Consent can change before the background task runs; a skipped page can then be tracked again.
-    if (!isReportingAllowed()) {
-      if (currentPageVisit === pageVisit) {
-        isCurrentPageTracked = false;
-      }
-
-      isAnyPageTracked = isAnyPageSent;
-      return;
-    }
-
-    isAnyPageSent = true;
-    dispatchPageImpressionEvent(mainCompanyId, page);
-  });
+  runBackgroundTask(() => dispatchPageImpressionEvent(mainCompanyId, page));
 };
 
 /**
@@ -423,7 +382,7 @@ const getBidRequestData = (
 
   try {
     logInfo(LOG_PREFIX, { reqBidsConfigObj });
-    // Per auction, so consent is known and SPA pages can be tracked.
+    // Per auction, so SPA pages can be tracked.
     trackPageImpression(params);
 
     const { adUnits = [] } = reqBidsConfigObj;

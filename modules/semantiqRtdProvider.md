@@ -86,4 +86,4 @@ Check these before you set `site.cattax`:
 
 ## Page impressions
 
-At the start of the first auction on each page load, the module sends a page impression to Audienzz. With `trackSpaPages`, it also sends one for every page that a single-page app opens without a reload. Prebid's consent enforcement applies to it as analytics reporting (TCF purpose 7).
+At the start of the first auction on each page load, the module sends a page impression to Audienzz. With `trackSpaPages`, it also sends one for every page that a single-page app opens without a reload.

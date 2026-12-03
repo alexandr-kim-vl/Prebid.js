@@ -2,8 +2,6 @@ import { convertSemantiqKeywordToOrtb, getOrtbKeywords, reset, semantiqRtdSubmod
 import { expect } from 'chai';
 import { server } from '../../mocks/xhr.js';
 import * as utils from '../../../src/utils.js';
-import { registerActivityControl } from '../../../src/activities/rules.js';
-import { ACTIVITY_REPORT_ANALYTICS } from '../../../src/activities/activities.js';
 
 const flushPromises = async () => {
   await Promise.resolve();
@@ -148,133 +146,15 @@ describe('semantiqRtdProvider', () => {
       expect(second.page_impression_id).not.to.be.equal(first.page_impression_id);
     });
 
-    it('does not dispatch an event when reporting is not allowed', () => {
-      const unregister = registerActivityControl(ACTIVITY_REPORT_ANALYTICS, 'test', (params) =>
-        params.componentName === 'semantiq' ? { allow: false } : undefined);
-
-      try {
-        startAuction();
-
-        expect(getEvents()).to.have.lengthOf(0);
-      } finally {
-        unregister();
-      }
-    });
-
-    it('dispatches an event once reporting becomes allowed on the same page', () => {
-      const rule = sinon.stub().returns({ allow: false });
-      const unregister = registerActivityControl(ACTIVITY_REPORT_ANALYTICS, 'test', rule);
-
-      try {
-        startAuction();
-        rule.returns(undefined);
-        startAuction();
-        startAuction();
-
-        expect(getEvents()).to.have.lengthOf(1);
-      } finally {
-        unregister();
-      }
-    });
-
-    it('dispatches the single event for the page where reporting becomes allowed', () => {
-      const rule = sinon.stub().returns({ allow: false });
-      const unregister = registerActivityControl(ACTIVITY_REPORT_ANALYTICS, 'test', rule);
-
-      try {
-        startAuction();
-        getWindowLocationStub.returns(new URL('https://example.com/another-article'));
-        rule.returns(undefined);
-        startAuction();
-        startAuction();
-
-        const events = getEvents();
-
-        expect(events).to.have.lengthOf(1);
-        expect(events[0].page_url).to.be.equal('https://example.com/another-article');
-      } finally {
-        unregister();
-      }
-    });
-
-    it('counts a page as new again after a page where reporting was not allowed', () => {
-      const rule = sinon.stub().returns(undefined);
-      const unregister = registerActivityControl(ACTIVITY_REPORT_ANALYTICS, 'test', rule);
-
-      try {
-        startAuction(SPA_PARAMS);
-        getWindowLocationStub.returns(new URL('https://example.com/another-article'));
-        rule.returns({ allow: false });
-        startAuction(SPA_PARAMS);
-        getWindowLocationStub.returns(new URL('https://example.com/article'));
-        rule.returns(undefined);
-        startAuction(SPA_PARAMS);
-
-        expect(getEvents().map((event) => event.page_url)).to.deep.equal([
-          'https://example.com/article',
-          'https://example.com/article',
-        ]);
-      } finally {
-        unregister();
-      }
-    });
-
-    it('does not dispatch a queued event when reporting is no longer allowed', () => {
-      runBackgroundTaskStub.resetBehavior();
-      startAuction();
-
-      const unregister = registerActivityControl(ACTIVITY_REPORT_ANALYTICS, 'test', () => ({ allow: false }));
-
-      try {
-        runBackgroundTaskStub.firstCall.args[0]();
-
-        expect(getEvents()).to.have.lengthOf(0);
-      } finally {
-        unregister();
-      }
-    });
-
-    it('dispatches the event on a later auction after a queued event was skipped for consent', () => {
-      runBackgroundTaskStub.resetBehavior();
-      startAuction();
-
-      const unregister = registerActivityControl(ACTIVITY_REPORT_ANALYTICS, 'test', () => ({ allow: false }));
-
-      try {
-        runBackgroundTaskStub.firstCall.args[0]();
-      } finally {
-        unregister();
-      }
-
-      runBackgroundTaskStub.callsFake((task) => task());
-      startAuction();
-
-      expect(getEvents()).to.have.lengthOf(1);
-    });
-
-    it('does not release a later visit to the same page when an earlier queued event is skipped', () => {
-      runBackgroundTaskStub.resetBehavior();
+    it('dispatches an event again when an SPA returns to a page', () => {
       startAuction(SPA_PARAMS);
       getWindowLocationStub.returns(new URL('https://example.com/another-article'));
       startAuction(SPA_PARAMS);
       getWindowLocationStub.returns(new URL('https://example.com/article'));
       startAuction(SPA_PARAMS);
 
-      const [firstVisit, otherPage, secondVisit] = runBackgroundTaskStub.getCalls().map((call) => call.args[0]);
-      const unregister = registerActivityControl(ACTIVITY_REPORT_ANALYTICS, 'test', () => ({ allow: false }));
-
-      try {
-        firstVisit();
-      } finally {
-        unregister();
-      }
-
-      otherPage();
-      secondVisit();
-      runBackgroundTaskStub.callsFake((task) => task());
-      startAuction(SPA_PARAMS);
-
       expect(getEvents().map((event) => event.page_url)).to.deep.equal([
+        'https://example.com/article',
         'https://example.com/another-article',
         'https://example.com/article',
       ]);

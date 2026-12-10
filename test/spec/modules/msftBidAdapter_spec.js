@@ -1514,6 +1514,43 @@ describe('msftBidAdapter', function () {
         expect(bid.native.ortb.eventtrackers[0].method).to.equal(1);
         expect(bid.native.ortb.eventtrackers[0].url).to.include('https://nym2-ib.adnxs.com/it');
       });
+
+      it('should interpret a forced bid_ad_type 0 response as native when the request is native-only', function () {
+        const request = spec.buildRequests(nativeBidderRequest.bids, nativeBidderRequest)[0];
+        request.data.imp[0].ext.appnexus.force_creative_id = 123456;
+        const response = deepClone(nativeBidResponse);
+        response.body.seatbid[0].bid[0].ext.appnexus.bid_ad_type = 0;
+        response.body.seatbid[0].bid[0].mtype = 0;
+        const bids = spec.interpretResponse(response, request);
+
+        expect(bids).to.have.lengthOf(1);
+        const bid = bids[0];
+        expect(bid.mediaType).to.equal(NATIVE);
+        expect(bid.native.ortb.assets[1].title.text).to.equal('This is a AST Native Creative');
+      });
+
+      it('should keep an unforced bid_ad_type 0 response as banner when the request is native-only', function () {
+        const request = spec.buildRequests(nativeBidderRequest.bids, nativeBidderRequest)[0];
+        const response = deepClone(nativeBidResponse);
+        response.body.seatbid[0].bid[0].ext.appnexus.bid_ad_type = 0;
+        const bids = spec.interpretResponse(response, request);
+
+        expect(bids).to.have.lengthOf(1);
+        expect(bids[0].mediaType).to.equal(BANNER);
+      });
+
+      it('should keep a forced bid_ad_type 0 response as banner when the request also allows banner', function () {
+        const bidderRequest = deepClone(nativeBidderRequest);
+        bidderRequest.bids[0].mediaTypes.banner = { sizes: [[300, 250]] };
+        const request = spec.buildRequests(bidderRequest.bids, bidderRequest)[0];
+        request.data.imp[0].ext.appnexus.force_creative_id = 123456;
+        const response = deepClone(nativeBidResponse);
+        response.body.seatbid[0].bid[0].ext.appnexus.bid_ad_type = 0;
+        const bids = spec.interpretResponse(response, request);
+
+        expect(bids).to.have.lengthOf(1);
+        expect(bids[0].mediaType).to.equal(BANNER);
+      });
     }
   });
 

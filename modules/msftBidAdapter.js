@@ -254,6 +254,9 @@ const converter = ortbConverter({
     if (isNumber(bidAdType) && RESPONSE_MEDIA_TYPE_MAP.hasOwnProperty(bidAdType)) {
       context.mediaType = mediaType = RESPONSE_MEDIA_TYPE_MAP[bidAdType];
     }
+    if (FEATURES.NATIVE && mediaType === BANNER && isNativeOnlyImp(context.imp) && isForcedCreative(context.imp)) {
+      context.mediaType = mediaType = NATIVE;
+    }
     const bidResponse = buildBidResponse(bid, context);
 
     if (extANData.advertiser_id) {
@@ -404,6 +407,14 @@ export const spec = {
 
 function isNotEmptyString(value) {
   return isStr(value) && value !== '';
+}
+
+function isNativeOnlyImp(imp) {
+  return Boolean(imp?.native) && !imp.banner && !imp.video;
+}
+
+function isForcedCreative(imp) {
+  return Boolean(imp?.ext?.appnexus?.force_creative_id);
 }
 
 function checkOptionalParams(bidRequest, fieldName, expectedType) {
